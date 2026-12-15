@@ -1,0 +1,79 @@
+name: Backtest on resolved questions
+
+# Replays resolved questions with other settings (model, runs, rounds) on the
+# research the bot saved at the time, and compares the scores with the bot's real
+# forecasts. Manual only.
+#
+# COSTS OPENROUTER CREDIT when "spend" is ticked: roughly the price of forecasting
+# the same number of questions live with that model. With "spend" left unticked it
+# only prints the plan and spends nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: "OpenRouter model id to try (empty = the bot's current model)"
+        default: ""
+      runs:
+        description: "Independent analyses per question"
+        default: "2"
+      rounds:
+        description: "Critic rounds per analysis"
+        default: "2"
+      limit:
+        description: "How many resolved questions to replay (newest first)"
+        default: "10"
+      spend:
+        description: "Actually call the model (spends credit)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  backtest_job:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # only to save results on the forecast-logs branch
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.3.0
+        with:
+          version: "0.13.1"
+      - name: Install dependencies
+        run: uv sync --locked
+      - name: Get the backtest set
+        run: |
+          mkdir -p records
+          if git ls-remote --exit-code --heads origin forecast-logs >/dev/null 2>&1; then
+            git fetch --depth 1 origin forecast-logs
+            git archive FETCH_HEAD | tar -x -C records
+          fi
+          if [ ! -f records/backtest/backtest_set.jsonl ]; then
+            echo "No backtest set yet. Run 'Review recent forecasts' after some questions resolve." | tee -a $GITHUB_STEP_SUMMARY
+            exit 1
+          fi
+      - name: Replay
+        run: |
+          mkdir -p results
+          stamp="$(date -u +%Y-%m-%dT%H%M)"
+          uv run python scripts/backtest.py \
+            --set records/backtest/backtest_set.jsonl \
+            --model "${{ inputs.model }}" \
+            --runs "${{ inputs.runs }}" \
+            --rounds "${{ inputs.rounds }}" \
+            --limit "${{ inputs.limit }}" \
+            ${{ inputs.spend && '--confirm' || '' }} \
+            --out "results/$stamp-backtest.jsonl" \
+            --summary "results/$stamp-backtest.md" | tee -a $GITHUB_STEP_SUMMARY
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      - name: Save results
+        if: inputs.spend
+        run: MERGE_JSONL=0 bash scripts/save_forecast_logs.sh results backtest-results "Backtest run ${{ github.run_id }}"

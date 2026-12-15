@@ -139,6 +139,25 @@ uv run --group integrations bot-review review --resolved-since 30
 A weekly workflow and a Claude Code skill come with it. See the
 [integrations README](integrations/README.md#bot-review).
 
+## Measuring changes: forecast records, scores and backtests
+
+Every live forecast is saved as one JSON line (question as the bot saw it, the
+research, each run and the final answer) to `forecast_logs/`, and the forecasting
+workflow copies those lines to the `forecast-logs` branch after each run. Set
+`FORECAST_LOG_DIR=off` to turn this off. It changes nothing about the forecasts.
+
+- **Scores:** run the "Review recent forecasts" workflow by hand. Next to the
+  official Metaculus scores it adds our own baseline scores for the submitted
+  forecast, for single runs and for averaging the runs instead of taking the median
+  (`scripts/score_forecasts.py`). It also writes the backtest set: every resolved
+  question with its saved research. Both are kept on the `forecast-logs` branch.
+- **Backtest:** the "Backtest on resolved questions" workflow replays that set with
+  another model or other settings and compares scores (`scripts/backtest.py`). With
+  "spend" unticked it is a dry run; ticked, it spends OpenRouter credit.
+
+Only look at resolved questions. Changing the bot after looking at its output on
+open questions breaks the tournament's no-human-in-the-loop rule.
+
 ## Example usage of /news and /deepnews:
 If you are using AskNews, here is some useful example code.
 ```python

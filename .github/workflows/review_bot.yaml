@@ -13,14 +13,18 @@ concurrency:
   group: ${{ github.workflow }}
   cancel-in-progress: false
 
-# Scores how the bot's resolved forecasts turned out. Read-only: it makes no
-# forecasts, spends nothing on LLMs, and publishes nothing.
+# Scores how the bot's resolved forecasts turned out. It makes no forecasts, spends
+# nothing on LLMs and publishes nothing. It reads the forecast records on the
+# forecast-logs branch, adds our own scores next to the official ones, and saves the
+# scores and the backtest set (resolved questions only) back to that branch.
 # The weekly run is off by default: set the repository variable REVIEW_BOT_ENABLED to
 # true to turn it on. Running it by hand always works.
 jobs:
   review_job:
     if: vars.REVIEW_BOT_ENABLED == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # only to save scores and the backtest set on the forecast-logs branch
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -41,8 +45,37 @@ jobs:
             --summary review.md
         env:
           METACULUS_TOKEN: ${{ secrets.METACULUS_TOKEN }}
+      - name: Get forecast records
+        run: |
+          mkdir -p records
+          if git ls-remote --exit-code --heads origin forecast-logs >/dev/null 2>&1; then
+            git fetch --depth 1 origin forecast-logs
+            git archive FETCH_HEAD | tar -x -C records
+          fi
+      - name: Score forecasts and build the backtest set
+        run: |
+          mkdir -p scores
+          cp records/backtest/backtest_set.jsonl scores/ 2>/dev/null || true
+          uv run python scripts/score_forecasts.py \
+            --review review.json \
+            --logs records/logs \
+            --summary scores/scores.md \
+            --backtest-out scores/backtest_set.jsonl
+          cp review.json scores/review.json
       - name: Show the summary in the run page
-        run: cat review.md >> $GITHUB_STEP_SUMMARY
+        run: |
+          cat review.md >> $GITHUB_STEP_SUMMARY
+          echo >> $GITHUB_STEP_SUMMARY
+          cat scores/scores.md >> $GITHUB_STEP_SUMMARY
+      - name: Save scores and the backtest set
+        run: |
+          mkdir -p to_save/backtest to_save/scores
+          mv scores/backtest_set.jsonl to_save/backtest/
+          cp scores/scores.md "to_save/scores/$(date -u +%Y-%m-%d)-scores.md"
+          cp scores/review.json "to_save/scores/$(date -u +%Y-%m-%d)-review.json"
+          # the scoring step already merged the old set into this one, so replace it
+          MERGE_JSONL=0 bash scripts/save_forecast_logs.sh to_save/backtest backtest "Backtest set from review run ${{ github.run_id }}"
+          bash scripts/save_forecast_logs.sh to_save/scores scores "Scores from review run ${{ github.run_id }}"
       - name: Keep the review
         uses: actions/upload-artifact@v4
         with:
@@ -50,4 +83,5 @@ jobs:
           path: |
             review.json
             review.md
+            scores/scores.md
           retention-days: 90

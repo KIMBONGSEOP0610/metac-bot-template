@@ -1,4 +1,5 @@
 ###  Specific to Project ###
+forecast_logs/
 benchmarks/
 sandbox.py
 
