@@ -3,7 +3,7 @@ name: Forecast on new MiniBench questions
 on:
   workflow_dispatch:
   schedule:
-    - cron: "7,27,47 * * * *" # every 20 min; already-forecasted questions are skipped (MiniBench only, approved by the owner)
+    - cron: "6,26,46 * * * *" # every 20 min; already-forecasted questions are skipped (MiniBench only, approved by the owner)
 
 # Add concurrency group to prevent parallel runs
 concurrency:
