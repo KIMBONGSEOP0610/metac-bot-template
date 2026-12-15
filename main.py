@@ -710,9 +710,13 @@ if __name__ == "__main__":
     # Configure the bot. The `llms=` block below is commented out to use
     # whichever default models forecasting-tools picks based on your env vars;
     # uncomment and edit to pin specific models.
-    template_bot = FallTemplateBot2026(
+    # DebateBot (debate_bot.py) swaps in the draft -> critic -> revise forecaster.
+    # It already combines several independent runs itself, so the framework asks once.
+    from debate_bot import DebateBot
+
+    template_bot = DebateBot(
         research_reports_per_question=1,
-        predictions_per_research_report=5,
+        predictions_per_research_report=1,
         use_research_summary_to_forecast=False,
         publish_reports_to_metaculus=publish_to_metaculus,
         folder_to_save_reports_to=None,
