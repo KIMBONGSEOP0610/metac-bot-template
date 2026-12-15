@@ -20,6 +20,7 @@ class ChatClient:
         self.base_url = (base_url or os.environ.get("LLM_BASE_URL", "https://openrouter.ai/api/v1")).rstrip("/")
         self.timeout = timeout
         self.max_retries = max_retries
+        self.max_tokens = int(os.environ.get("FORECAST_MAX_TOKENS", "2500"))
         self.calls = 0
 
     def complete(self, prompt: str, temperature: float = 0.7, system: str | None = None) -> str:
@@ -29,7 +30,8 @@ class ChatClient:
         if system:
             messages.append({"role": "system", "content": system})
         messages.append({"role": "user", "content": prompt})
-        body = json.dumps({"model": self.model, "messages": messages, "temperature": temperature}).encode()
+        body = json.dumps({"model": self.model, "messages": messages, "temperature": temperature,
+                           "max_tokens": self.max_tokens}).encode()
         req = urllib.request.Request(
             f"{self.base_url}/chat/completions", data=body, method="POST",
             headers={"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"})
@@ -43,7 +45,11 @@ class ChatClient:
             except urllib.error.HTTPError as e:
                 if e.code in (429, 500, 502, 503, 504) and attempt < self.max_retries:
                     time.sleep(delay); delay *= 2; continue
-                raise LLMError(f"HTTP {e.code}") from e
+                try:
+                    detail = e.read().decode(errors="replace")[:300]
+                except Exception:
+                    detail = ""
+                raise LLMError(f"HTTP {e.code} {detail}".strip()) from e
             except (urllib.error.URLError, TimeoutError, KeyError, json.JSONDecodeError) as e:
                 if attempt < self.max_retries:
                     time.sleep(delay); delay *= 2; continue
