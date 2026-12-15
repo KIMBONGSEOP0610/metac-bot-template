@@ -11,7 +11,10 @@ SYSTEM = (
 
 
 def question_block(q: Question, research: str) -> str:
-    parts = [f"Question: {q.title}", f"Today: {q.today}"]
+    parts = [f"Question: {q.title}",
+             f"Today's date: {q.today}. Your own memory of events may be out of date: "
+             "use this date and the research notes, not your training data, to judge "
+             "what has already happened and how much time is left."]
     if q.close_date:
         parts.append(f"Question closes / resolves around: {q.close_date}")
     if q.background:
