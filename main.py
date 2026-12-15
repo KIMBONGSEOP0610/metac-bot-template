@@ -793,6 +793,18 @@ if __name__ == "__main__":
             )
         )
 
+    # Make "out of OpenRouter credit" easy to spot (GitHub error annotation).
+    credit_errors = [
+        r for r in forecast_reports
+        if isinstance(r, BaseException) and "HTTP 402" in str(r)
+    ]
+    if credit_errors:
+        print(
+            "::error title=OPENROUTER_BALANCE_LOW::OpenRouter refused "
+            f"{len(credit_errors)} question(s) for lack of credit (HTTP 402). "
+            "Top up OpenRouter credits."
+        )
+
     template_bot.log_report_summary(forecast_reports)
     print_run_summary_banner(
         forecast_reports,

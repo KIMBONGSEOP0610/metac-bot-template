@@ -28,6 +28,11 @@ jobs:
           version: "0.13.1"
       - name: Install dependencies
         run: uv sync --locked
+      - name: Check OpenRouter balance
+        run: python3 scripts/check_openrouter_balance.py
+        env:
+          OPENROUTER_MANAGEMENT_KEY: ${{ secrets.OPENROUTER_MANAGEMENT_KEY }}
+          MIN_OPENROUTER_BALANCE: "1.5"
       - name: Run bot
         run: |
           uv run python main.py --mode minibench
