@@ -3,7 +3,11 @@ name: Forecast on new MiniBench questions
 on:
   workflow_dispatch:
   schedule:
-    - cron: "6,26,46 * * * *" # every 20 min; already-forecasted questions are skipped (MiniBench only, approved by the owner)
+    # GitHub starts scheduled runs only every few hours in practice, so each run keeps
+    # checking for new MiniBench questions every 10 minutes for about 5.5 hours, and the
+    # next run, already queued, starts when it ends. Already-forecasted questions are
+    # skipped (MiniBench only, approved by the owner).
+    - cron: "6 * * * *"
 
 # Add concurrency group to prevent parallel runs
 concurrency:
@@ -15,6 +19,7 @@ concurrency:
 jobs:
   forecast_job:
     runs-on: ubuntu-latest # determines the machine that will run the job - keep as is
+    timeout-minutes: 350 # GitHub's limit is 360; the checks stop by about 330
     permissions:
       contents: write # only to save forecast records on the forecast-logs branch
     steps: # sets up the steps that will be run in order
@@ -35,13 +40,14 @@ jobs:
         env:
           OPENROUTER_MANAGEMENT_KEY: ${{ secrets.OPENROUTER_MANAGEMENT_KEY }}
           MIN_OPENROUTER_BALANCE: "1.5"
-      - name: Run bot
-        run: |
-          uv run python main.py --mode minibench
+      - name: Run bot (checks for new questions every 10 minutes)
+        run: bash scripts/poll_minibench.sh
         # this reads the environment variables from the github repository.
         # Store under Settings --> Secrets and variables --> Actions
         env:
           FORECAST_RUNS: "2" # about $0.07 a question
+          POLL_MINUTES: "330"
+          POLL_INTERVAL_SECONDS: "600"
           METACULUS_TOKEN: ${{ secrets.METACULUS_TOKEN }} # replace this with the name of the variable under which you stored your own Metaculus token
           PERPLEXITY_API_KEY: ${{ secrets.PERPLEXITY_API_KEY }}
           EXA_API_KEY: ${{ secrets.EXA_API_KEY }}
